@@ -13,3 +13,8 @@ dirs_diagnostic(error) -> Diagnostic
 | 成功 | 返回文件操作结果，可按[验收用例](ACCEPTANCE.md)复核 |
 | 失败 | 保留错误分类和出错上下文。权限不足不遗留半写入文件 |
 | 生命周期 | 调用方持有输入。跨调用保存的数据须显式复制或转移所有权 |
+
+## 内存文件系统与根路径沙箱（github.com/spf13/afero）
+
+- `memfs_clean_path(base, rel, out)`：将相对路径规范化并限制在 `base` 沙箱目录内（模拟 `afero.BasePathFs`），拦截 `..` 越界、反斜杠、`NUL` 字节及超长路径。
+- `memfs_mkdir`、`memfs_write`、`memfs_read`、`memfs_stat`、`memfs_remove`：有界容量内存文件系统（模拟 `afero.MemMapFs`），拒绝文件/目录类型冲突、超容写入、删除非空目录或根目录，读取失败不修改输出缓冲。
