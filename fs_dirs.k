@@ -33,3 +33,138 @@ fn resolve_dir(home: const u8[:], app: const u8[:], kind: const u8[:], mac: bool
     }
     out.append(path); return 0;
 }
+
+// ---- spf13/afero-compatible MemFs & BasePathFs chroot path jail ----
+
+struct MemEntry {
+    path: u8[..256] = "",
+    is_dir: bool = false,
+    mode: i32 = 420,
+    data: u8[..4096] = "",
+}
+
+struct MemFs {
+    root: u8[..128] = "/",
+    cap_files: i64 = 64,
+    entries: MemEntry[>..] = [],
+}
+
+fn memfs_clean_path(base: const u8[:], rel: const u8[:], out: u8[>..]&) -> bool {
+    if base.len == 0 || base[0] != '/' || base.len > 128 || rel.len > 256 { return false; }
+    for c in base { if c < 32 || c == 92 || c == 127 { return false; } }
+    for c in rel { if c < 32 || c == 92 || c == 127 { return false; } }
+    var segs: u8[..256][32] = [""; 32];
+    var depth: i64 = 0;
+    var pos: i64 = 0;
+    while pos < rel.len {
+        while pos < rel.len && rel[pos] == '/' { pos += 1; }
+        if pos >= rel.len { break; }
+        var end = pos;
+        while end < rel.len && rel[end] != '/' { end += 1; }
+        let seg = rel[pos..end];
+        if seg == "." {
+            // no-op
+        } else if seg == ".." {
+            if seg == ".." { if depth == 0 { return false; } depth -= 1; }
+        } else {
+            if depth >= 32 || seg.len > 255 { return false; }
+            segs[depth] = seg;
+            depth += 1;
+        }
+        pos = end;
+    }
+    var tmp: u8[>..] = [];
+    var blen = base.len;
+    while blen > 1 && base[blen - 1] == '/' { blen -= 1; }
+    if blen > 1 { tmp.append(base[0..blen]); }
+    if depth == 0 {
+        if tmp.len == 0 { tmp.push('/'); }
+    } else {
+        for i in depth {
+            tmp.push('/');
+            tmp.append(segs[i][..]);
+        }
+    }
+    if tmp.len > 256 { return false; }
+    out.clear();
+    out.append(tmp[..]);
+    return true;
+}
+
+fn memfs_find(fs: const MemFs&, full: const u8[:]) -> i64 {
+    for i in fs.entries.len {
+        if fs.entries[i].path[..] == full { return i; }
+    }
+    return -1;
+}
+
+fn memfs_stat(fs: const MemFs&, path: const u8[:]) -> i32 {
+    var full: u8[>..] = [];
+    if !memfs_clean_path(fs.root[..], path, full) { return -1; }
+    if full[..] == fs.root[..] || full[..] == "/" { return 2; }
+    let idx = memfs_find(fs, full[..]);
+    if idx < 0 { return 0; }
+    return if fs.entries[idx].is_dir { 2 } else { 1 };
+}
+
+fn memfs_mkdir(fs: MemFs&, path: const u8[:], mode: i32) -> i64 {
+    if mode <= 0 || mode > 511 { return 1; }
+    var full: u8[>..] = [];
+    if !memfs_clean_path(fs.root[..], path, full) { return 3; }
+    if full[..] == fs.root[..] || full[..] == "/" { return 0; }
+    let idx = memfs_find(fs, full[..]);
+    if idx >= 0 {
+        return if fs.entries[idx].is_dir { 0 } else { 3 };
+    }
+    if fs.entries.len >= fs.cap_files { return 4; }
+    fs.entries.push(MemEntry { path: full[..], is_dir: true, mode: mode, data: "" });
+    return 0;
+}
+
+fn memfs_write(fs: MemFs&, path: const u8[:], data: const u8[:], mode: i32) -> i64 {
+    if mode <= 0 || mode > 511 || data.len > 4096 { return 1; }
+    var full: u8[>..] = [];
+    if !memfs_clean_path(fs.root[..], path, full) { return 3; }
+    if full[..] == fs.root[..] || full[..] == "/" { return 3; }
+    let idx = memfs_find(fs, full[..]);
+    if idx >= 0 {
+        if fs.entries[idx].is_dir { return 3; }
+        fs.entries[idx].data = data;
+        fs.entries[idx].mode = mode;
+        return 0;
+    }
+    if fs.entries.len >= fs.cap_files { return 4; }
+    fs.entries.push(MemEntry { path: full[..], is_dir: false, mode: mode, data: data });
+    return 0;
+}
+
+fn memfs_read(fs: const MemFs&, path: const u8[:], out: u8[>..]&) -> i64 {
+    var full: u8[>..] = [];
+    if !memfs_clean_path(fs.root[..], path, full) { return 3; }
+    let idx = memfs_find(fs, full[..]);
+    if idx < 0 || fs.entries[idx].is_dir { return 2; }
+    out.clear();
+    out.append(fs.entries[idx].data[..]);
+    return 0;
+}
+
+fn memfs_remove(fs: MemFs&, path: const u8[:]) -> i64 {
+    var full: u8[>..] = [];
+    if !memfs_clean_path(fs.root[..], path, full) { return 3; }
+    if full[..] == fs.root[..] || full[..] == "/" { return 3; }
+    let idx = memfs_find(fs, full[..]);
+    if idx < 0 { return 2; }
+    if fs.entries[idx].is_dir {
+        var prefix = str(full[..], "/");
+        for i in fs.entries.len {
+            if i != idx && starts_with(fs.entries[i].path[..], prefix[..]) { return 4; }
+        }
+    }
+    var kept: MemEntry[>..] = [];
+    for i in fs.entries.len {
+        if i != idx { kept.push(fs.entries[i]); }
+    }
+    fs.entries.clear();
+    for i in kept.len { fs.entries.push(kept[i]); }
+    return 0;
+}

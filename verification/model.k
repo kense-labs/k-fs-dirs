@@ -15,4 +15,60 @@ fn main() {
         law(k, want, rc == 0, ok); k += 1;
     } } }
     assert(delete_dir(home));
+
+    // 100..131 (32): memfs_clean_path BasePathFs jail checks
+    let bases: const u8[:][] = ["/var/lib/k3s", "/"];
+    let rels: const u8[:][] = [
+        "a/b", "a/./b", "a/c/../b", "", ".", "/", "a//b", "sub/file.yaml",
+        "..", "a/../..", "../etc/passwd", "a/../../b", "a\\b", "a\x00b", "a\nb", "a/b/../../.."
+    ];
+    for bi in 2 {
+        for ri in 16 {
+            var out = str("keep");
+            let ok = fs_dirs::memfs_clean_path(bases[bi], rels[ri], out);
+            let want = ri < 8;
+            let post = if ok { starts_with(out[..], bases[bi]) } else { out[..] == "keep" };
+            law(k, want, ok, post); k += 1;
+        }
+    }
+
+    // 132..163 (32): MemFs write/read/mkdir/remove/cap/conflict checks
+    for cap in [1, 2] {
+        for is_dir_first in 2 {
+            for target_idx in 4 {
+                for op in 2 {
+                    var fs = fs_dirs::MemFs { root: "/jail", cap_files: cap as i64, .. };
+                    if is_dir_first == 1 { assert(fs_dirs::memfs_mkdir(fs, "d", 448) == 0); }
+                    else { assert(fs_dirs::memfs_write(fs, "d", "v1", 384) == 0); }
+                    var rc: i64 = 0;
+                    var post = true;
+                    if op == 0 {
+                        // write to target_idx: 0="d", 1="d/child", 2="../escape", 3=""
+                        let p = if target_idx == 0 { "d" } else if target_idx == 1 { "d/child" } else if target_idx == 2 { "../escape" } else { "" };
+                        rc = fs_dirs::memfs_write(fs, p, "v2", 384);
+                        if rc == 0 {
+                            var rb = str("");
+                            post = fs_dirs::memfs_read(fs, p, rb) == 0 && rb[..] == "v2";
+                        }
+                    } else {
+                        // remove target_idx: 0="d", 1="d/child" (after adding if cap==2), 2="missing", 3="../escape"
+                        if is_dir_first == 1 && cap == 2 && target_idx == 0 {
+                            assert(fs_dirs::memfs_write(fs, "d/child", "x", 384) == 0);
+                        }
+                        let p = if target_idx == 0 { "d" } else if target_idx == 1 { "d/child" } else if target_idx == 2 { "missing" } else { "../escape" };
+                        rc = fs_dirs::memfs_remove(fs, p);
+                        if rc == 0 { post = fs_dirs::memfs_stat(fs, p) == 0; }
+                    }
+                    let want = if op == 0 {
+                        if target_idx == 0 { is_dir_first == 0 }
+                        else if target_idx == 1 { cap == 2 }
+                        else { false }
+                    } else {
+                        target_idx == 0 && !(is_dir_first == 1 && cap == 2)
+                    };
+                    law(k, want, rc == 0, post); k += 1;
+                }
+            }
+        }
+    }
 }
