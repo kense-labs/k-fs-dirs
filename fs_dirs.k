@@ -37,25 +37,25 @@ fn resolve_dir(home: const u8[:], app: const u8[:], kind: const u8[:], mac: bool
 // ---- spf13/afero-compatible MemFs & BasePathFs chroot path jail ----
 
 struct MemEntry {
-    path: u8[..256] = "",
-    is_dir: bool = false,
-    mode: i32 = 420,
-    data: u8[..4096] = "",
+    path:   u8[..256]  = "",
+    is_dir: bool       = false,
+    mode:   i32        = 420,
+    data:   u8[..4096] = "",
 }
 
 struct MemFs {
-    root: u8[..128] = "/",
-    cap_files: i64 = 64,
-    entries: MemEntry[>..] = [],
+    root:      u8[..128]     = "/",
+    cap_files: i64           = 64,
+    entries:   MemEntry[>..] = [],
 }
 
 fn memfs_clean_path(base: const u8[:], rel: const u8[:], out: u8[>..]&) -> bool {
     if base.len == 0 || base[0] != '/' || base.len > 128 || rel.len > 256 { return false; }
     for c in base { if c < 32 || c == 92 || c == 127 { return false; } }
     for c in rel { if c < 32 || c == 92 || c == 127 { return false; } }
-    var segs: u8[..256][32] = [""; 32];
-    var depth: i64 = 0;
-    var pos: i64 = 0;
+    var segs:  u8[..256][32] = [""; 32];
+    var depth: i64           = 0;
+    var pos:   i64           = 0;
     while pos < rel.len {
         while pos < rel.len && rel[pos] == '/' { pos += 1; }
         if pos >= rel.len { break; }

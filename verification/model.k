@@ -20,7 +20,7 @@ fn main() {
     let bases: const u8[:][] = ["/var/lib/k3s", "/"];
     let rels: const u8[:][] = [
         "a/b", "a/./b", "a/c/../b", "", ".", "/", "a//b", "sub/file.yaml",
-        "..", "a/../..", "../etc/passwd", "a/../../b", "a\\b", "a\x00b", "a\nb", "a/b/../../.."
+        "..", "a/../..", "../etc/passwd", "a/../../b", "a\\b", "a\x00b", "a\nb", "a/b/../../..",
     ];
     for bi in 2 {
         for ri in 16 {
