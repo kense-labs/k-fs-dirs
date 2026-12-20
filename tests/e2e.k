@@ -17,7 +17,10 @@ fn main() {
     assert(fs_dirs::memfs_clean_path("/var/lib/k3s", "server/./tls/../cred/passwd", p) && p[..] == "/var/lib/k3s/server/cred/passwd");
     assert(!fs_dirs::memfs_clean_path("/var/lib/k3s", "../../etc/shadow", p));
     assert(fs_dirs::memfs_mkdir(mfs, "server", 448) == 0 && fs_dirs::memfs_stat(mfs, "server") == 2);
+    assert(fs_dirs::memfs_mkdir(mfs, "server", 448) == 0);
     assert(fs_dirs::memfs_write(mfs, "server/token", "K10abc", 384) == 0 && fs_dirs::memfs_stat(mfs, "server/token") == 1);
+    assert(fs_dirs::memfs_mkdir(mfs, "server/token", 448) == 3 && fs_dirs::memfs_write(mfs, "server", "x", 384) == 3);
+    assert(fs_dirs::memfs_write(mfs, "server/token", "K10abc", 384) == 0);
     var got = str("unchanged");
     assert(fs_dirs::memfs_read(mfs, "server/token", got) == 0 && got[..] == "K10abc");
     assert(fs_dirs::memfs_remove(mfs, "server") == 4);

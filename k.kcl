@@ -1,6 +1,6 @@
 package {
     name = "fs_dirs"
-    version = "0.2.0"
+    version = "0.2.1"
     license = "MIT"
     edition = "2026"
     description = "K0107 K 应用目录定位 (基础库 / 文件与路径)"
