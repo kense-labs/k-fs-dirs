@@ -19,6 +19,9 @@ fn main() {
     assert(fs_dirs::memfs_mkdir(mfs, "server", 448) == 0 && fs_dirs::memfs_stat(mfs, "server") == 2);
     assert(fs_dirs::memfs_mkdir(mfs, "server", 448) == 0);
     assert(fs_dirs::memfs_write(mfs, "server/token", "K10abc", 384) == 0 && fs_dirs::memfs_stat(mfs, "server/token") == 1);
+    assert(fs_dirs::memfs_exists(mfs, "server/token") && !fs_dirs::memfs_exists(mfs, "server/nope") && fs_dirs::memfs_count(mfs) == 2);
+    var ls = str("");
+    assert(fs_dirs::memfs_list(mfs, "server", ls) == 0 && ls[..] == "token\n");
     assert(fs_dirs::memfs_mkdir(mfs, "server/token", 448) == 3 && fs_dirs::memfs_write(mfs, "server", "x", 384) == 3);
     assert(fs_dirs::memfs_write(mfs, "server/token", "K10abc", 384) == 0);
     var got = str("unchanged");

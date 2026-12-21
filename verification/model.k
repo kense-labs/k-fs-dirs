@@ -71,4 +71,9 @@ fn main() {
             }
         }
     }
+    var lfs = fs_dirs::MemFs { root: "/jail", cap_files: 4, .. };
+    assert(fs_dirs::memfs_mkdir(lfs, "d", 448) == 0 && fs_dirs::memfs_write(lfs, "d/a", "1", 384) == 0);
+    var ls = str("");
+    let rc_ls = fs_dirs::memfs_list(lfs, "d", ls);
+    law(k, true, rc_ls == 0, ls[..] == "a\n" && fs_dirs::memfs_exists(lfs, "d/a") && fs_dirs::memfs_count(lfs) == 2);
 }

@@ -2,6 +2,14 @@
 
 All notable changes to `k-fs-dirs` follow [SemVer 2.0.0](https://semver.org/) and the K ecosystem versioning policy.
 
+## [0.3.0] - 2026-12-21
+
+### Added
+- Added `memfs_exists`, `memfs_count`, and `memfs_list`.
+
+### Changed
+- Optimized `memfs_clean_path` to normalize in-place without an 8KB segment table, and `memfs_remove` to use swap-remove.
+
 ## [0.2.2] - 2026-12-21
 
 ### Performance & Verification

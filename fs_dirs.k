@@ -52,44 +52,44 @@ struct MemFs {
     entries:   MemEntry[>..] = [],
 }
 
-fn memfs_clean_path(base: const u8[:], rel: const u8[:], out: u8[>..]&) -> bool {
+inline fn memfs_clean_path(base: const u8[:], rel: const u8[:], out: u8[>..]&) -> bool {
     if base.len == 0 || base[0] != '/' || base.len > 128 || rel.len > 256 { return false; }
     for c in base { if c < 32 || c == 92 || c == 127 { return false; } }
     for c in rel { if c < 32 || c == 92 || c == 127 { return false; } }
-    var segs:  u8[..256][32] = [""; 32];
-    var depth: i64           = 0;
-    var pos:   i64           = 0;
-    while pos >= 0 && pos < rel.len {
-        while pos >= 0 && pos < rel.len && rel[pos] == '/' { pos += 1; }
-        if pos >= rel.len { break; }
-        var end = pos;
-        while end >= 0 && end < rel.len && rel[end] != '/' { end += 1; }
-        let p0 = pos; let e0 = end;
-        let seg = if p0 >= 0 && p0 <= e0 && e0 <= rel.len { rel[p0..e0] } else { rel[0..0] };
-        if seg == "." {
-            // no-op
-        } else if seg == ".." {
-            if seg == ".." { if depth == 0 { return false; } depth -= 1; }
-        } else {
-            if depth >= 32 || seg.len > 255 { return false; }
-            segs[depth & 31] = seg;
-            depth += 1;
-        }
-        pos = e0;
-    }
     var tmp: u8[>..] = [];
     var blen = base.len;
     while blen > 1 && base[blen - 1] == '/' { blen -= 1; }
-    let bl = blen;
-    if bl > 1 && bl <= base.len { tmp.append(base[0..bl]); }
-    if depth == 0 {
-        if tmp.len == 0 { tmp.push('/'); }
-    } else {
-        for i in depth {
-            tmp.push('/');
-            tmp.append(segs[i & 31][..]);
+    if blen > 1 { tmp.append(base[0..blen]); }
+    let root_len = tmp.len;
+    var depth: i64 = 0;
+    var pos: i64 = 0;
+    let rn = rel.len;
+    while pos < rn {
+        while pos < rn && rel[pos] == '/' { pos += 1; }
+        if pos >= rn { break; }
+        var end = pos;
+        while end < rn && rel[end] != '/' { end += 1; }
+        let seg_len = end - pos;
+        if seg_len == 1 && rel[pos] == '.' {
+            pos = end;
+            continue;
         }
+        if seg_len == 2 && rel[pos] == '.' && rel[pos + 1] == '.' {
+            if depth == 0 { return false; }
+            depth -= 1;
+            var k = tmp.len - 1;
+            while k > root_len && tmp[k] != '/' { k -= 1; }
+            tmp.resize(k);
+            pos = end;
+            continue;
+        }
+        if depth >= 32 || seg_len > 255 { return false; }
+        tmp.push('/');
+        tmp.append(rel[pos..end]);
+        depth += 1;
+        pos = end;
     }
+    if tmp.len == 0 { tmp.push('/'); }
     if tmp.len > 256 { return false; }
     out.clear();
     out.append(tmp[..]);
@@ -165,11 +165,38 @@ inline fn memfs_remove(fs: MemFs&, path: const u8[:]) -> i64 {
             if i != idx && starts_with(fs.entries[i].path[..], prefix[..]) { return 4; }
         }
     }
-    var kept: MemEntry[>..] = [];
-    for i in fs.entries.len {
-        if i != idx { kept.push(fs.entries[i]); }
+    if idx < fs.entries.len - 1 {
+        fs.entries[idx] = fs.entries[fs.entries.len - 1];
     }
-    fs.entries.clear();
-    for i in kept.len { fs.entries.push(kept[i]); }
+    fs.entries.pop();
+    return 0;
+}
+
+inline fn memfs_exists(fs: const MemFs&, path: const u8[:]) -> bool {
+    return memfs_stat(fs, path) > 0;
+}
+
+inline fn memfs_count(fs: const MemFs&) -> i64 {
+    return fs.entries.len;
+}
+
+inline fn memfs_list(fs: const MemFs&, dir: const u8[:], out: u8[>..]&) -> i64 {
+    var full: u8[>..] = [];
+    if !memfs_clean_path(fs.root[..], dir, full) { return 3; }
+    var prefix: u8[>..] = [];
+    prefix.append(full[..]);
+    if prefix.len == 0 || prefix[prefix.len - 1] != '/' { prefix.push('/'); }
+    out.clear();
+    let plen = prefix.len;
+    for i in fs.entries.len {
+        let ep = fs.entries[i].path[..];
+        if starts_with(ep, prefix[..]) && ep.len > plen {
+            let tail = ep[plen..ep.len];
+            if !contains(tail, '/') {
+                out.append(tail);
+                out.push('\n');
+            }
+        }
+    }
     return 0;
 }
