@@ -1,1 +1,15 @@
-{"scope":"在调用方指定的可信主目录内按 Unix 或 macOS 约定解析并创建应用目录，并新增面向 spf13/afero 的有界内存文件系统（MemFs）与根路径沙箱归一化（BasePathFs 越界拦截）。","domain":"保留原 100 项应用目录解析判据，新增 32 项 BasePathFs 路径归一化与越界拦截判据及 32 项 MemFs 读写删容量状态判据，共 164 项。","mutant":["            if seg == \"..\" { if depth == 0 { return false; } depth -= 1; }","            if seg == \"..\" { if depth > 0 { depth -= 1; } }"]}
+{
+  "scope": "在调用方指定的可信主目录内按 Unix 或 macOS 约定解析并创建应用目录，并新增面向 spf13/afero 的有界内存文件系统（MemFs）与根路径沙箱归一化（BasePathFs 越界拦截）。",
+  "domain": "保留原 100 项应用目录解析判据，新增 32 项 BasePathFs 路径归一化与越界拦截判据及 32 项 MemFs 读写删容量状态判据，共 164 项。",
+  "mutant": [
+    "if depth == 0 { return false; }",
+    "if depth <= 2 { return false; }"
+  ],
+  "verifiedBounds": {
+    "full": 165,
+    "prefix": 164,
+    "previousFull": 164,
+    "previousSource": "482efb5c9f6e1fa8fce6eca0f5aeb2760f59deec",
+    "preservedRowsSha256": "386272b3149e4e421c69d8370f11fbfe9f768fa7df006d088e39e7329e7c4d23"
+  }
+}
